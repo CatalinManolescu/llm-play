@@ -213,6 +213,7 @@ llama-build-amd-vulkan: ## Build llama.cpp with AMD Vulkan
 	@cmake --install "$(LLAMA_BUILD_DIR_BASE)-vulkan" --config "$(LLAMA_BUILD_TYPE)"
 
 llama-build-amd-rocm: ## Build llama.cpp with AMD ROCm (HIP)
+	export ROCBLAS_USE_HIPBLASLT=1
 	@cmake -S "$(LLAMA_DIR)" -B "$(LLAMA_BUILD_DIR_BASE)-rocm" -G Ninja \
 		-DCMAKE_BUILD_TYPE="$(LLAMA_BUILD_TYPE)" \
 		-DCMAKE_INSTALL_PREFIX="$(LLAMA_INSTALL_PREFIX)" \
@@ -268,21 +269,22 @@ llama-serve: export LLAMA_ARG_LOAD_MODE ?= auto
 # auto|none|mmap|mlock|dio; default auto
 llama-serve: export LLAMA_ARG_FLASH_ATTN ?= off
 # KV cache K type; f32|f16|bf16|q8_0|q4_0|q4_1|iq4_nl|q5_0|q5_1; default: f16
-llama-serve: export LLAMA_ARG_CACHE_TYPE_K ?= f16
+llama-serve: export LLAMA_ARG_CACHE_TYPE_K ?= q8_0
 # KV cache V type; f32|f16|bf16|q8_0|q4_0|q4_1|iq4_nl|q5_0|q5_1; default: f16
-llama-serve: export LLAMA_ARG_CACHE_TYPE_V ?= f16
+llama-serve: export LLAMA_ARG_CACHE_TYPE_V ?= q8_0
 llama-serve: export LLAMA_ARG_FIT_TARGET ?= 1536
 llama-serve: ## Run llama-server with a model path (MODEL=...)
 	@env | grep -E '^(LLAMA_ARG|LLAMA_CHAT_TEMPLATE_KWARGS)' | sort
-	@if [ -z "$(MODEL)" ]; then \
-		echo "MODEL is required. Example:"; \
-		echo "  make llama-serve MODEL=models/gpt-oss/gpt-oss-20b-mxfp4.gguf LLAMA_ARG_ALIAS=gpt-oss"; \
-		exit 1; \
-	fi
+# 	@if [ -z "$(MODEL)" ]; then \
+# 		echo "MODEL is required. Example:"; \
+# 		echo "  make llama-serve MODEL=models/gpt-oss/gpt-oss-20b-mxfp4.gguf LLAMA_ARG_ALIAS=gpt-oss"; \
+# 		exit 1; \
+# 	fi
 	@llama-server --temp $(LLAMA_ARG_TEMP) \
 		--min-p $(LLAMA_ARG_MIN_P) --top-p $(LLAMA_ARG_TOP_P) \
 		--presence-penalty $(LLAMA_ARG_PRESENCE_PENALTY) --repeat-penalty $(LLAMA_ARG_REPEAT_PENALTY) \
-		-m "$(MODEL)" $(if $(LLAMA_CHAT_TEMPLATE_KWARGS),--chat-template-kwargs '$(LLAMA_CHAT_TEMPLATE_KWARGS)') $(KWARGS)
+		$(if $(MODEL),-m "$(MODEL)",--models-dir models --no-models-autoload) \
+		$(if $(LLAMA_CHAT_TEMPLATE_KWARGS),--chat-template-kwargs '$(LLAMA_CHAT_TEMPLATE_KWARGS)') $(KWARGS)
 
 llama-serve-autocomplete: export LLAMA_ARG_PORT ?= 9001
 llama-serve-autocomplete: ## Run llama.cpp for code completion
@@ -330,10 +332,10 @@ llama-serve-qwen3.x-coder: ## Run llama.cpp Qwen3.x for coding tasks
 llama-serve-qwen3.6: export MODEL ?= models/unsloth/Qwen3.6-35B-A3B-GGUF/Qwen3.6-35B-A3B-UD-IQ4_NL_XL.gguf
 llama-serve-qwen3.6: export LLAMA_ARG_ALIAS ?= qwen3.6
 llama-serve-qwen3.6: ## Run llama.cpp Qwen3.6 for general usage with default model Qwen3.6-35B-A3B-UD-IQ4_NL_XL
-	@$(MAKE) llama-serve-qwen3.x \
-		MODEL="$(MODEL)"
+	@$(MAKE) llama-serve-qwen3.x
 
 llama-serve-qwen3.6-coder: export LLAMA_ARG_ALIAS ?= qwen3.6-coder
+llama-serve-qwen3.6-coder: export LLAMA_ARG_KV_OFFLOAD ?= on
 llama-serve-qwen3.6-coder: ## Run llama.cpp Qwen3.6 for coding tasks
 	@$(MAKE) llama-serve-qwen3.x-coder
 
@@ -358,6 +360,7 @@ llama-serve-qwen3.6-mini: ## Run llama.cpp for Qwen3.6-35B-A3B-UD-IQ2
 		LLAMA_ARG_CACHE_RAM=4096 \
 		LLAMA_ARG_UI=true \
 		LLAMA_ARG_TEMP=1 \
+		LLAMA_ARG_KV_OFFLOAD=off
 		LLAMA_ARG_FLASH_ATTN=on
 
 llama-serve-qwen3.8-mini: export MODEL ?= models/unsloth/Qwen3.8-27B-GGUF/Qwen3.8-27B-UD-IQ2_XXS.gguf
@@ -376,12 +379,60 @@ llama-serve-qwen3.8-mini: ## Run llama.cpp for Qwen3.8-27B-UD-IQ2_XXS.gguf
 llama-serve-qwen3.8-coder: export MODEL ?= models/unsloth/Qwen3.8-27B-GGUF/Qwen3.8-27B-UD-Q4_K_XL.gguf
 llama-serve-qwen3.8-coder: export LLAMA_ARG_ALIAS ?= qwen3.8-coder
 llama-serve-qwen3.8-coder: export LLAMA_ARG_UI ?= true
-llama-serve-qwen3.8-coder: export  LLAMA_ARG_KV_OFFLOAD ?= on
-llama-serve-qwen3.8-coder: export  LLAMA_ARG_FLASH_ATTN ?= on
+llama-serve-qwen3.8-coder: export LLAMA_ARG_KV_OFFLOAD ?= on
+llama-serve-qwen3.8-coder: export LLAMA_ARG_FLASH_ATTN ?= on
 llama-serve-qwen3.8-coder: export LLAMA_ARG_SPEC_TYPE ?= draft-mtp
 llama-serve-qwen3.8-coder: export LLAMA_ARG_SPEC_DRAFT_N_MAX ?= 2
 llama-serve-qwen3.8-coder: ## Run llama.cpp Qwen3.8 for coding tasks
 	@$(MAKE) llama-serve-qwen3.x-coder
+
+llama-serve-qwen4.x: export LLAMA_ARG_ALIAS ?= qwen4.x
+llama-serve-qwen4.x: export LLAMA_ARG_PORT ?= 9010
+llama-serve-qwen4.x: export LLAMA_ARG_UI ?= true
+llama-serve-qwen4.x: export LLAMA_ARG_TEMP ?= 1
+llama-serve-qwen4.x: export LLAMA_ARG_TOP_P ?= 0.95
+llama-serve-qwen4.x: export LLAMA_ARG_TOP_K ?= 20
+llama-serve-qwen4.x: export LLAMA_ARG_MIN_P ?= 0
+llama-serve-qwen4.x: export LLAMA_ARG_PRESENCE_PENALTY ?= 0
+llama-serve-qwen4.x: export LLAMA_ARG_REPEAT_PENALTY ?= 1.0
+llama-serve-qwen4.x: export LLAMA_ARG_FLASH_ATTN ?= on
+llama-serve-qwen4.x: export LLAMA_ARG_N_PREDICT ?= 32768
+llama-serve-qwen4.x: export LLAMA_ARG_REASONING_PRESERVE ?= true
+llama-serve-qwen4.x: export LLAMA_ARG_LOAD_MODE ?= mlock
+# llama-serve-qwen4.x: export LLAMA_ARG_LOAD_MODE ?= mmap+mlock
+llama-serve-qwen4.x: export KWARGS ?= --fit off
+llama-serve-qwen4.x: ## Run llama.cpp Qwen4.x for general usage
+	@$(MAKE) llama-serve
+
+llama-serve-qwen4.x-non-thinking: export LLAMA_ARG_TEMP ?= 0.7
+llama-serve-qwen4.x-non-thinking: export LLAMA_ARG_TOP_P ?= 0.80
+llama-serve-qwen4.x-non-thinking: export LLAMA_ARG_PRESENCE_PENALTY ?= 1.5
+llama-serve-qwen4.x-non-thinking:
+	@$(MAKE) llama-serve-qwen4.x \
+
+llama-serve-qwen4.x-coder: export LLAMA_ARG_ALIAS ?= qwen4.x-coder
+llama-serve-qwen4.x-coder: export LLAMA_ARG_PORT ?= 9020
+llama-serve-qwen4.x-coder: export LLAMA_ARG_UI ?= true
+llama-serve-qwen4.x-coder: export LLAMA_ARG_TEMP ?= 1.0
+llama-serve-qwen4.x-coder: export LLAMA_ARG_FLASH_ATTN ?= on
+llama-serve-qwen4.x-coder: export LLAMA_ARG_KV_OFFLOAD ?= off
+llama-serve-qwen4.x-coder: export LLAMA_ARG_THINK_BUDGET ?= 16384
+llama-serve-qwen4.x-coder: ## Run llama.cpp Qwen4.x for coding tasks
+	@$(MAKE) llama-serve-qwen4.x
+
+llama-serve-qwen4-35b-q4: export LLAMA_ARG_ALIAS ?= qwen4-35b-q4
+llama-serve-qwen4-35b-q4: export MODEL ?= models/unsloth/Qwen4-35B-A3B-GGUF/UD-IQ4_NL/Qwen4-35B-A3B-UD-IQ4_NL-00001-of-00002.gguf
+llama-serve-qwen4-35b-q4: ENGRAM ?= models/unsloth/Qwen4-35B-A3B-GGUF/engram/Qwen4-35B-A3B-engram-Q8_0.gguf_file
+# llama-serve-qwen4-35b-q4: export LLAMA_ARG_CTX_SIZE ?= 32768
+llama-serve-qwen4-35b-q4: export LLAMA_ARG_CTX_SIZE ?= 131072
+llama-serve-qwen4-35b-q4: export LLAMA_ARG_SPEC_TYPE ?= draft-mtp
+llama-serve-qwen4-35b-q4: export LLAMA_ARG_SPEC_DRAFT_N_MAX ?= 2
+# llama-serve-qwen4-35b-q4: export LLAMA_ARG_LOAD_MODE ?= mmap
+# llama-serve-qwen4-35b-q4: export KWARGS ?= --fit off --shard "$(ENGRAM)" --override-tensor per_layer_token_embd=CPU --lazy-mode on
+llama-serve-qwen4-35b-q4: export LLAMA_ARG_LOAD_MODE ?= mlock
+# llama-serve-qwen4-35b-q4: export KWARGS ?= --fit off --shard "$(ENGRAM)" --lazy-mode off
+llama-serve-qwen4-35b-q4: ## Run Qwen4-35B IQ4_NL with external Q8_0 Engram
+	@$(MAKE) llama-serve-qwen4.x-coder
 
 vllm-serve: ## Run vLLM with a Hugging Face model (MODEL=...)
 	@if [ -z "$(MODEL)" ]; then \
